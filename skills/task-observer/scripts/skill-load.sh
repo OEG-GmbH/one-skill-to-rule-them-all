@@ -35,6 +35,10 @@
 # logging, the lookup before briefing a delegate), where a `loaded` line
 # would record a load that never happened.
 #
+# TASK_OBSERVER_ROLE=child in the environment (a launcher sets it for a run
+# it starts): the lookup runs as with --query-only, one more line says so,
+# and --correct writes nothing.
+#
 # --correct: the Skill call in that batch was refused or errored, so the
 # `loaded` line above it is false. Run in the NEXT call, it appends
 #   YYYY-MM-DD HH:MM NOT loaded <skill-name> — <reason>
@@ -62,7 +66,10 @@
 #      skill name with characters outside [A-Za-z0-9:._/-], an unknown
 #      option, or --correct with no reason, or an argument after --query-only,
 #      or more than one skill name (a second name, or a list in one
-#      argument): one call per Skill invocation, in that invocation's batch
+#      argument): one call per Skill invocation, in that invocation's batch;
+#      or BATCH REFUSED — a second `loaded` write from the same parent shell
+#      within 10 seconds (a loop or chain of calls, below; the script cannot
+#      see Skill calls, so the message says only what it saw); nothing written
 #
 # Why a script: a rule about what a tool batch must CONTAIN cannot be
 # enforced by prose inside the thing the batch loads — the agent reads the
@@ -70,9 +77,21 @@
 # and the checkpoint line, emitted beside the Skill invocation, leaves a
 # record a review can match against the invocation afterwards. The script
 # takes one name and refuses a second, so a list of skills about to be
-# loaded cannot be recorded in one call; a shell loop of single-name calls
-# looks the same from inside, so the one-call-per-invocation rule still
-# rests on the caller.
+# loaded cannot be recorded in one call. A shell loop of single-name calls
+# passes that check, so the barrier detects the batch instead: calls made
+# from one tool call share their parent shell, separate tool calls do not.
+# Each `loaded` write leaves a key for the parent shell and the time in
+# skill-observations/.skill-load-last, and a second write from the same
+# parent shell within 10 seconds is refused. The key is the parent's pid,
+# its start time and $HOME folded by cksum, never the pid alone: a host
+# that runs every call in a fresh sandbox gives each call's shell the same
+# pid (2 under bwrap), and two sessions on one workspace have different
+# homes. The start time is `ps`'s, which counts whole seconds, plus the
+# clock-tick start from /proc/<pid>/stat where it exists: two sandboxed
+# calls started in the same second are then still two shells. A loop
+# inside one call shares all of them. Only a parent that is a shell
+# counts — a host that execs the command from its own process gives every
+# call one parent — and without `ps` the check is skipped.
 #
 # Why no grep | xargs: file names are handed from find to awk with
 # `-exec … {} +`, never through a pipe, so a spaced path cannot split. (The
@@ -108,6 +127,14 @@ case "$root" in
   (/*|[A-Za-z]:[/\\]*) ;;
   (*) echo "workspace root must be an ABSOLUTE path, never relative to the cwd: got '$root'" >&2; exit 2 ;;
 esac
+# A child run (TASK_OBSERVER_ROLE=child, set by the launcher) writes nothing:
+# the lookup runs as with --query-only, and --correct has nothing to correct.
+child=
+if [ "${TASK_OBSERVER_ROLE:-}" = child ]; then
+  child=1
+  [ "$mode" = "--correct" ] && { echo "NOTE: $name: TASK_OBSERVER_ROLE=child — a child run writes no checkpoint line, so there is nothing to correct"; exit 0; }
+  mode=--query-only
+fi
 case "$name" in
   (*[,\ ]*) echo "one skill name per call: '$name' is a list — run one call per Skill invocation, in that invocation's batch" >&2; exit 2 ;;
   (*[!A-Za-z0-9:._/-]*) echo "skill name may hold only [A-Za-z0-9:._/-]: got '$name'" >&2; exit 2 ;;
@@ -150,8 +177,32 @@ if [ ! -d "$d" ]; then
   if [ -e "$root/skill-observations/log.md" ]; then
     echo "LEGACY log.md under '$root/skill-observations' and no observation-log/ — run the migration (references/migration.md) first" >&2; exit 2
   fi
-  echo "NOTE: $name: no observation log yet at '$d' — a first run, before Session Start step 1 creates it; not 0 open. Re-run this lookup once for each skill loaded in this batch after the Workspace creation command"
+  echo "NOTE: $name: no observation log yet at '$d' — a first run, before Session Start step 1 creates it; not 0 open. Re-run this lookup once for each skill loaded in this batch after the Workspace creation command, one call per skill"
   exit 0
+fi
+
+# --- the batch barrier: a second `loaded` write from the same shell ---------
+last="$root/skill-observations/.skill-load-last"
+now=$(date '+%s')
+pshell=
+if [ -z "$mode" ] && command -v ps >/dev/null 2>&1; then
+  pc=$(ps -o comm= -p "$PPID" 2>/dev/null | tr -d ' '); pc=${pc##*/}; pc=${pc#-}
+  case "$pc" in (bash|sh|zsh|dash|ksh) pshell=$PPID ;; esac
+fi
+pkey=
+if [ -n "$pshell" ]; then
+  pst=$(ps -o lstart= -p "$PPID" 2>/dev/null)
+  # field 22 of /proc/<pid>/stat, counted after the parenthesised command name
+  pjt=; [ -r "/proc/$PPID/stat" ] && pjt=$(sed 's/.*) //' "/proc/$PPID/stat" 2>/dev/null | awk '{print $20}')
+  pkey=$(printf '%s|%s|%s|%s' "$PPID" "$pst" "$pjt" "${HOME:-}" | cksum | cut -d' ' -f1)
+fi
+if [ -n "$pshell" ] && [ -r "$last" ]; then
+  read -r lp lt _ < "$last" 2>/dev/null
+  case "${lp:-}${lt:-}" in (*[!0-9]*|"") ;; (*)
+    if [ "$lp" = "$pkey" ] && [ $((now - lt)) -lt 10 ]; then
+      echo "BATCH REFUSED — a second 'loaded' write from the same shell (pid $pshell) within 10 seconds: lookups chained or looped in one call; nothing written for '$name'. This script cannot see Skill calls: if '$name' was invoked in this batch, re-run this lookup alone in its own call; a lookup no Skill call rides with takes --query-only" >&2; exit 2
+    fi ;;
+  esac
 fi
 
 # One awk over every entry. Per file: H <file> when the header closes (the
@@ -161,7 +212,7 @@ fi
 # all three shapes the log uses: an inline [a, "b"] list, a plain scalar,
 # and a block list of `- a` lines below it. bare() strips a plugin
 # qualifier and a path, so both fields compare on the last segment.
-prog='function bare(t) { sub(/.*:/, "", t); sub(/.*\//, "", t); return t }
+prog='function bare(t) { sub(/.*:/, "", t); sub(/.*[\/\\]/, "", t); return t }
   function tok(t) {
     gsub(/^[[:space:]"\047]+|[[:space:]"\047]+$/, "", t)
     return t != "" && bare(t) == bare(want)
@@ -177,9 +228,12 @@ prog='function bare(t) { sub(/.*:/, "", t); sub(/.*\//, "", t); return t }
   fm && /^[A-Za-z_]/ { inl = 0 }
   fm && /^status:[[:space:]]*["\047]?(actioned|declined|superseded|parked)["\047]?[[:space:]]*(#.*)?$/ { rs = 1 }'
 
-out=$(LC_ALL=C find "$d" -maxdepth 1 -name '*.md' -exec awk -v want="$name" "$prog" {} +)
+# A sync tool's conflict copy carries its original's header: counted, it is
+# a second open entry for the same finding. Left out here, as the scan
+# leaves it out (session-start-scan.sh, the counts).
+out=$(LC_ALL=C find "$d" -maxdepth 1 -name '*.md' ! -name '*.sync-conflict-*' ! -name '*conflicted copy*' -exec awk -v want="$name" "$prog" {} +)
 stage=$?
-files=$(find "$d" -maxdepth 1 -name '*.md' ! -empty | wc -l | tr -d ' ')
+files=$(find "$d" -maxdepth 1 -name '*.md' ! -name '*.sync-conflict-*' ! -name '*conflicted copy*' ! -empty | wc -l | tr -d ' ')
 parsed=$(printf '%s\n' "$out" | grep -c '^H ')
 matches=$(printf '%s\n' "$out" | sed -n 's|^M .*/||p' | LC_ALL=C sort)
 count=0; [ -n "$matches" ] && count=$(printf '%s\n' "$matches" | wc -l | tr -d ' ')
@@ -194,9 +248,11 @@ if [ "$files" -gt 0 ] && [ "$parsed" -eq 0 ]; then
 fi
 
 printf '%s: %s open observations\n' "$name" "$count"
+[ -n "$child" ] && echo "TASK_OBSERVER_ROLE=child: query only, nothing written — a child run skips the Session Start Protocol and reports observations in its final message"
 [ -n "$matches" ] && printf '%s\n' "$matches"
 [ "$mode" = "--query-only" ] && exit 0
 
 printf '%s loaded %s — %s open observations\n' "$(date '+%F %H:%M')" "$name" "$count" \
   >> "$root/skill-observations/checkpoints.log"
+[ -n "$pkey" ] && printf '%s %s\n' "$pkey" "$now" > "$last" 2>/dev/null
 exit 0

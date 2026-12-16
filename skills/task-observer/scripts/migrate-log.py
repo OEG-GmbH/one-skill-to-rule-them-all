@@ -38,6 +38,8 @@ import re
 import sys
 from datetime import date
 
+sys.dont_write_bytecode = True   # a check run against a staged copy never writes into it
+
 # --- labels lifted into frontmatter; everything else stays in the body ------
 META_LABELS = {
     "Status": "status_raw",
@@ -80,10 +82,11 @@ OVERRIDE_TEXT_KEYS = {"title", "status", "type", "area", "date", "session_contex
                       "siblings_checked", "parked_until", "commands_verified"}
 OVERRIDE_KEYS = OVERRIDE_LIST_KEYS | OVERRIDE_TEXT_KEYS | {"skill_qualifiers"}
 
-# Fields the target format requires on every file (SKILL.md, File format).
-# Reported, never fabricated: a placeholder would hide the missing judgement
-# the field exists to make visible.
-MANDATORY_TARGET_FIELDS = ("status", "siblings_checked")
+# Fields the target format carries on every file (SKILL.md, File format),
+# all of them, not only the ones the conversion sets: a count of one field
+# cannot see damage to the lines around it. Reported, never fabricated: a
+# placeholder would hide the missing judgement the field exists to make visible.
+MANDATORY_TARGET_FIELDS = ("id", "title", "status", "type", "skill", "siblings_checked", "date")
 
 ENTRY_RE = re.compile(r"^### Observation (\d+):[ \t]*(.*)$")
 LABEL_RE = re.compile(r"^\*\*([A-Za-z][A-Za-z /-]*):\*\*[ \t]*(.*)$")
@@ -434,11 +437,20 @@ def render(rec):
     return render_header(rec) + "\n\n" + rec["body"] + "\n"
 
 
+DATED_NAME_RE = re.compile(r"^[12]\d{3}-[01]\d-[0-3]\d-")
+
+
 def id_floor_from(paths):
     hi = 0
     for p in paths:
         for root, _, files in os.walk(p):
             for f in files:
+                mm = re.match(r"^(\d+)-", f)
+                if mm and DATED_NAME_RE.match(f):   # YYYY-MM-DD-…: a date, not an id
+                    mm = None
+                if mm:
+                    hi = max(hi, int(mm.group(1)))
+                    continue
                 if f.endswith(".md"):
                     try:
                         with open(os.path.join(root, f), encoding="utf-8") as fh:
@@ -448,9 +460,6 @@ def id_floor_from(paths):
                                     hi = max(hi, int(m.group(1)))
                     except OSError:
                         pass
-                mm = re.match(r"^(\d+)-", f)
-                if mm:
-                    hi = max(hi, int(mm.group(1)))
     return hi
 
 
@@ -571,13 +580,13 @@ def main():
     os.makedirs(out, exist_ok=True)
     for r in records:
         fn = f"{r['id']:04d}-{slugify(r['title'])}.md"
-        with open(os.path.join(out, fn), "w", encoding="utf-8") as fh:
+        with open(os.path.join(out, fn), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(render(r))
 
     floor = max([r["id"] for r in records] + [id_floor_from(args.id_floor_from)])
     arch = os.path.join(out, "archive")
     os.makedirs(arch, exist_ok=True)
-    with open(os.path.join(arch, ".id-floor"), "w") as fh:
+    with open(os.path.join(arch, ".id-floor"), "w", newline="\n") as fh:
         fh.write(f"{floor}\n")
 
     slugs = [slugify(r["title"]) for r in records]

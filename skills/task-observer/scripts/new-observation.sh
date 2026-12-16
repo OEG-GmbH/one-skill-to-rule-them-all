@@ -19,7 +19,9 @@
 #                     an unquoted one runs every backticked span in the body;
 #                     this flag fills the two values so neither is needed.
 #                     The body's header is checked BEFORE anything is
-#                     touched: `status:` must read `open`, `type:` must be
+#                     touched: `status:` must read `open` (or `parked`
+#                     with a non-empty `parked_until:`, so a parked entry
+#                     needs no second edit), `type:` must be
 #                     `open-source` or `internal`, and `siblings_checked:`
 #                     must be non-empty, `title:` (its quotes aside) may
 #                     hold at most 200 characters, and no header line may trip the
@@ -95,6 +97,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$root" ] || root="${TASK_OBSERVER_WORKSPACE:-}"
+# A child run (TASK_OBSERVER_ROLE=child, set by the launcher that started it)
+# writes nothing to the log: it reports observations in its final message.
+if [ "${TASK_OBSERVER_ROLE:-}" = child ]; then
+  echo "CHILD RUN — TASK_OBSERVER_ROLE=child: new-observation.sh writes nothing in a child run; report the observation in your final message to the caller" >&2; exit 1
+fi
 
 if [ -z "$slug" ]; then
   echo "usage: new-observation.sh [--body <entry-file>] <slug> [workspace-root]" >&2; exit 1
@@ -140,7 +147,8 @@ sus='FNR==1 {sub(/^\357\273\277/, ""); fm = (/^---[[:space:]]*$/ ? 1 : 0); if (!
   fm && /'"$key"'("([^"\\]|\\.)*"[[:space:]]*[^[:space:]#]|\047([^\047]|\047\047)*\047([[:space:]]+[^[:space:]#]|[^[:space:]#\047]))/ {print FILENAME "\t4\t" $0; nextfile}
   fm && /'"$key"'[`@%]/ {print FILENAME "\t5\t" $0; nextfile}
   fm && /'"$key"'"([^"\\]|('"$esc_ok"'))*\\('"$esc_bad"')/ {print FILENAME "\t6\t" $0; nextfile}
-  fm && /^[a-z_]+:[ ]+\[/ {v=$0; sub(/^[a-z_]+:[ ]+/,"",v); gsub(/"([^"\\]|\\.)*"/,"",v); gsub(/\047[^\047]*\047/,"",v); sub(/[[:space:]]#.*/,"",v); if (v ~ /:/) {print FILENAME "\t7\t" $0; nextfile}}'
+  fm && /^[a-z_]+:[ ]+\[/ {v=$0; sub(/^[a-z_]+:[ ]+/,"",v); gsub(/"([^"\\]|\\.)*"/,"",v); gsub(/\047[^\047]*\047/,"",v); sub(/[[:space:]]#.*/,"",v); if (v ~ /:/) {print FILENAME "\t7\t" $0; nextfile}}
+  fm && !/^([A-Za-z_][A-Za-z0-9_-]*:|-)[[:space:]]/ && !/^([A-Za-z_][A-Za-z0-9_-]*:|-)?$/ && !/^[[:space:]#]/ {print FILENAME "\t8\t" $0; nextfile}'
 # <<< sus
 
 # --- body schema: refuse a header the log's rules forbid, before any write ---
@@ -148,6 +156,7 @@ sus='FNR==1 {sub(/^\357\273\277/, ""); fm = (/^---[[:space:]]*$/ ? 1 : 0); if (!
 # `# comment` (the core template carries one on status: and type:) and
 # trailing spaces stripped; status words stay bare, so a quoted `"open"` is
 # refused too — the archival sweep reads `$2` and would never match it.
+# parked_until: counts as empty when blank, `""` or `''`, or only a comment.
 # title: is measured in characters, its enclosing quotes aside: under
 # LC_ALL=C awk counts bytes, so the UTF-8 continuation bytes (\200-\277) are
 # dropped before the count. A title is one line naming the defect; one that
@@ -159,6 +168,7 @@ if [ -n "$body" ]; then
     FNR==1 {sub(/^\357\273\277/, ""); if (/^---[[:space:]]*$/) fm=1; else nofm=1; next}
     fm && /^---[[:space:]]*$/ {closed=1; exit}
     fm && /^status:/ {st=$0; sub(/^status:[[:space:]]*/, "", st); sub(/[[:space:]]+#.*$/, "", st); sub(/[[:space:]]+$/, "", st); hs=1}
+    fm && /^parked_until:/ {pu=$0; sub(/^parked_until:[[:space:]]*/, "", pu); sub(/^#.*$/, "", pu); sub(/[[:space:]]+#.*$/, "", pu); sub(/[[:space:]]+$/, "", pu)}
     fm && /^type:/ {ty=$0; sub(/^type:[[:space:]]*/, "", ty); sub(/[[:space:]]+#.*$/, "", ty); sub(/[[:space:]]+$/, "", ty); ht=1}
     fm && /^siblings_checked:/ {sc=$0; sub(/^siblings_checked:[[:space:]]*/, "", sc); sub(/[[:space:]]+$/, "", sc); hc=1}
     fm && /^title:/ {ti=$0; sub(/^title:[[:space:]]*/, "", ti); sub(/[[:space:]]+$/, "", ti)
@@ -167,14 +177,17 @@ if [ -n "$body" ]; then
     END {
       if (nofm) {print "line 1 is not ---"; exit}
       if (!closed) {print "the header never closes (no second ---)"; exit}
-      if (!hs || st != "open") print "status: must read open" (hs ? " (read \047" st "\047)" : " (missing)")
+      pk = (pu != "" && pu != "\"\"" && pu != "\047\047")
+      if (hs && st == "parked" && !pk) print "status: parked needs a non-empty parked_until: naming the condition that unparks it"
+      else if (!hs || (st != "open" && st != "parked")) print "status: must read open, or parked with a non-empty parked_until:" (hs ? " (read \047" st "\047)" : " (missing)")
       if (!ht || (ty != "open-source" && ty != "internal")) print "type: must be open-source or internal" (ht ? " (read \047" ty "\047)" : " (missing)")
       if (!hc || sc == "" || sc == "\"\"" || sc == "\047\047") print "siblings_checked: must be non-empty" (hc ? "" : " (missing)")
       if (tl > tmax) print "title: is " tl " characters, over the " tmax "-character limit — shorten it to one line that names the defect (the detail belongs in the body)"
     }' "$body")
   # The scan's suspect rules, run here before the write: a header the next
   # session's scan would flag as invalid YAML is refused by name instead.
-  sh_why=$(LC_ALL=C awk "$sus" "$body" | awk -F '\t' '{k=$3; sub(/:.*/, "", k)
+  sh_why=$(LC_ALL=C awk "$sus" "$body" | awk -F '\t' '$2 == 8 {print "a header line is not key: value, a - list item, an indented continuation or a comment — fix or remove it (line: " $3 ")"; next}
+    {k=$3; sub(/:.*/, "", k)
     r = ($2 == 3 ? "holds an unquoted \047: \047" : $2 == 4 ? "has text after its closing quote" : $2 == 5 ? "opens with a backtick, @ or %" : $2 == 6 ? "holds an escape YAML does not define" : "is a [ ] list with a colon outside quotes")
     print k ": " r " — fix or quote the value (line: " $3 ")"}')
   [ -n "$sh_why" ] && why="$why${why:+
@@ -242,9 +255,14 @@ floor=$(sed '1!d; s/[^0-9]//g' "$d/archive/.id-floor" 2>/dev/null); floor=$((10#
 # Up to three attempts, a second apart: a writer running at the same moment
 # can create a file between the listing and find's count; a broken listing
 # disagrees every time.
+# A name starting with a calendar date (YYYY-MM-DD-…, written by hand) is
+# not an id: its year would become the highest prefix and the next id. It is
+# left out of the listing, the count and the duplicate check, and named.
+dated=$(for p in "$d"/[0-9]*.md "$d"/archive/[0-9]*.md; do [ -e "$p" ] && printf '%s\n' "${p#"$d"/}"; done | grep -E '(^|/)[12][0-9]{3}-[01][0-9]-[0-3][0-9]-' || true)
+[ -z "$dated" ] || printf 'NOTE: DATE-PREFIXED NAME — not an observation id, left out of the id derivation: %s; here the filename is the fault, not the id: field — move it out of the log, set its id: to __ID__, re-create it with --body <the moved file>, then delete the moved copy\n' "$(printf '%s' "$dated" | tr '\n' ' ')" >&2
 for attempt in 1 2 3; do
-  ids=$(for p in "$d"/[0-9]*.md "$d"/archive/[0-9]*.md; do [ -e "$p" ] && printf '%s\n' "${p##*/}"; done | grep -oE '^[0-9]+')
-  [ "$(printf '%s' "$ids" | grep -c .)" -eq "$(find "$d" "$d/archive" -maxdepth 1 -name '[0-9]*.md' | wc -l)" ] && break
+  ids=$(for p in "$d"/[0-9]*.md "$d"/archive/[0-9]*.md; do [ -e "$p" ] && printf '%s\n' "${p##*/}"; done | grep -vE '^[12][0-9]{3}-[01][0-9]-[0-3][0-9]-' | grep -oE '^[0-9]+')
+  [ "$(printf '%s' "$ids" | grep -c .)" -eq "$(find "$d" "$d/archive" -maxdepth 1 -name '[0-9]*.md' ! -name '[12][0-9][0-9][0-9]-[01][0-9]-[0-3][0-9]-*' | wc -l)" ] && break
   if [ "$attempt" -eq 3 ]; then
     echo "ID COMMAND BROKEN — the listing and find disagree on the prefixed files" >&2; exit 1
   fi
@@ -260,6 +278,7 @@ done
 # moved out of the listing first (a leading dot, which no `[0-9]*.md` glob
 # sees), re-created from it with --body, and the moved copy deleted.
 dup=$(for p in "$d"/[0-9]*.md "$d"/archive/[0-9]*.md; do [ -e "$p" ] && printf '%s\n' "${p#"$d"/}"; done \
+  | grep -vE '(^|/)[12][0-9]{3}-[01][0-9]-[0-3][0-9]-' \
   | LC_ALL=C awk '{b=$0; sub(/^archive\//, "", b); n=substr(b, 1, match(b, /[^0-9]/) - 1) + 0; if (n in s) {print n "|" s[n] "|" $0; exit}; s[n]=$0}')
 if [ -n "$dup" ]; then
   dn=${dup%%|*}; rest=${dup#*|}

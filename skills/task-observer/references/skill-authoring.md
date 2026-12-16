@@ -40,7 +40,9 @@ footer routing methodology feedback to the creator — the body opens with
 what the skill does, never with the offer; tool-agnostic language
 (capabilities like "browser access", not product names); built-in
 enforcement (see Pre-Flight Principle). Default to open-source when a skill
-could go either way — strip specifics and generalise.
+could go either way — strip specifics and generalise. The boundary is a confidentiality boundary with
+asymmetric errors — internal costs only reach, open-source can leak — so
+when genuinely uncertain, prefer internal and promote later.
 
 **Internal skills** contain user/client/project specifics, personal
 preferences, or context only the user has. They identify themselves as
@@ -133,9 +135,10 @@ session is fixed overhead and should be audited like one.
 
 **Declare your own core ceiling, and let it only fall.** A skill opts into
 the size ratchet by naming its own bound — `core_max_lines: N` in SKILL.md
-frontmatter, at the top level or one level under `metadata:` (the
-spec-conformant form, value quoted: `core_max_lines: "N"`; see Runtime
-prerequisites on why), or a `.core-ceiling` file beside it — seeded at whatever the
+frontmatter, one level under `metadata:` (the spec-conformant form,
+value quoted: `core_max_lines: "N"`; see Runtime prerequisites on why;
+the top level is still read, with a warning until the skill's next
+release moves it), or a `.core-ceiling` file beside it — seeded at whatever the
 core measures today: the point is not that every skill reaches some ideal
 size, it is that no skill silently grows past where it already is.
 `validate-skill-bundle.py` then fails when the core exceeds it: trim,
@@ -174,7 +177,11 @@ not once the body has grown too big to read, because a structure rule
 that switches on a line count gives one skill two shapes. The ~500-line
 figure survives in one role only: as the **retrofit trigger** for an
 existing, not-yet-split skill — a body past roughly 500 lines is the
-point at which retrofitting stops being optional. Concretely:
+point at which retrofitting stops being optional. One exception: an
+unpublished skill whose only install route carries one file (the
+skill-card route, editing rule 5) is written as one file under the same
+~500-line budget, the every-invocation rules first and the episodic
+sections after them, each under its own heading so a later split is a cut. Concretely:
 
 - **SKILL.md keeps** the mental model, the small number of rules that
   change behaviour on every invocation, and a pointer list to the
@@ -195,7 +202,10 @@ point at which retrofitting stops being optional. Concretely:
   is routed through the core's pointer list. Declared exception, not an
   escape clause: this skill's references cite `weekly-review.md` directly,
   because the review procedure is the one episode every other reference
-  serves and the core's pointer to it is already mandatory.
+  serves and the core's pointer to it is already mandatory. A file split by
+  episode (the split rule, "Reference-file ceilings") adds the one allowed
+  nesting level: core → index → episode file, each pointer naming its
+  trigger, and an episode file never points onward.
 
 Splitting also creates the edit seams a monolith lacks. Retrofitting
 existing large skills is a separate, lower-priority job — the default
@@ -236,7 +246,9 @@ that twenty separate moments in a session each pull in. So
 every run, and gates growth only for a skill that opts in with per-file
 ceilings ("Reference-file ceilings — the growth barrier", below): there
 the declared count picks the remedy for a file that outgrows its ceiling,
-split above 8 triggers, trim or a reasoned raise at 8 or fewer. A split
+split above 8 triggers, trim or a reasoned raise at 8 or fewer; above 8
+triggers, or past the skill's own split line target with more than one
+episode, the file splits whatever its ceiling. A split
 needs a load-observation test per moved episode (below), and never two
 structural splits in one test period — a regression could not be
 attributed to either.
@@ -458,7 +470,13 @@ in the skill's own identifiers (file, section, script and field names) —
 since a report filed in one is invisible to a search in the other; where
 fewer than about 100 items are open, also read every open title; if a report
 is adjacent but distinct, reference it and delineate scope instead of
-duplicating it;
+duplicating it; a search API that rate-limits answers "no duplicates" for
+the queries it never ran, so where more than a few queries are planned or
+several repositories are checked in one run, list every issue and pull
+request in all states once through the regular API (`gh issue list --state
+all --limit 3000 --json number,title,body,state`, the same with `gh pr
+list`), save the dump and search it locally; the draft records which
+method ran and how many items it covered;
 (2) read the maintainer's stated contribution preference
 (README/CONTRIBUTING; merged community PRs are evidence that PRs are
 welcome, but the converse does not hold: a maintainer who reimplements
@@ -473,14 +491,19 @@ cite from (`curl` the raw file, then `cmp`), and state the outcome and the
 command in the report, because a citation from an unchecked local copy
 reads exactly like one from HEAD; when the copies differ or the local
 install is modified, re-read the defect itself at HEAD, because it may
-already be fixed; a draft written in an earlier session is checked again
+already be fixed; HEAD is the branch changes land on — the one
+CONTRIBUTING or the pull request template names, else the one recent pull
+requests merge into — and where a release or test branch runs ahead of the
+default branch, check there too, since a gap still on the default branch
+may already be fixed on it; a draft written in an earlier session is checked again
 before it is sent; (4) match the repository's house style for reports.
 The pre-flight is where this skill reaches the network, and only after
 the user has asked for a report to be drafted; nothing before that point
 fetches anything — except the review's upstream version check for a
 foreign-maintained skill (`weekly-review.md`, Step 2), run only where the
 instruction file carries the opt-in line "the review may check upstream
-versions" (`environments.md`, "Configuration lines beside the block").
+versions", and its read of a tracker the `[FEEDBACK CHANNELS]` line names
+(both: `environments.md`, "Configuration lines beside the block").
 
 **Pre-send gate — run on the finished draft, after the pre-flight.** The
 pre-flight decides whether and where a report goes; nothing reads the
@@ -530,12 +553,16 @@ bodies render a single newline as a line break; draft metadata meant for
 another field (a label, a labels suggestion) never sits inside the body
 block; (2) **paste-check** — before hand-over, extract each block
 exactly as a paste would and compare it with the intended field value;
-(3) **read-back** — after posting, fetch the published title and body
-and compare them with the draft line by line, blank lines included,
-never through a whitespace-normalising comparison: a comparison that
-normalises away the property under test certifies nothing, and the
-person's copy path can drop structure that no check on the file can
-see. The same holds for every artefact handed over for pasting — an
+(3) **read-back** — after posting, run `python3
+scripts/readback-issue.py <draft-file> <owner/repo> <number>` (`--comment
+<draft-file> <owner/repo> <comment-id>` for a reply): it fetches the
+published title and body as JSON, compares them with the draft line by
+line, blank lines and the final newline included, refuses an empty
+side or a failed fetch, and runs a positive control before any verdict.
+Never compare through a whitespace-normalising comparison or an inline
+loop: a comparison that normalises away the property under test, or
+runs on two empty inputs, certifies nothing, and the person's copy path
+can drop structure that no check on the file can see. The same holds for every artefact handed over for pasting — an
 activation block, a hook entry, a handoff document; the config case
 carries its own read-back in `environments.md` ("A delegated setup step
 is not done until you have observed it").
@@ -582,6 +609,19 @@ frontmatter, refreshed on their own schedule, so record the before state
 weeks later. The failure shape: a field named for one consumer acquires
 others once the artefact is published, and nothing in the authoring
 workflow reads it from their side.
+
+**A description is read at different lengths, and the shortest reader
+decides what goes first.** A harness listing may cut each description
+short, and the cut can depend on how many skills are installed (one
+report: a few dozen characters in one agent tool with many skills
+installed, where another tool listed the same description whole). So
+whatever decides whether and how the skill applies opens the
+description, and a constraint that must hold in every case also opens
+the body, where it is read once the skill loads. Where a skill must be
+routed reliably in such a harness, a routing line in that harness's own
+instructions file does what a truncated description cannot. Check the
+listing your harness shows, with your skill count, rather than trusting
+a fixed figure.
 
 **The description is written in the third person** — what the skill does
 and when to load it ("Audits X whenever Y is mentioned"), never addressed
@@ -831,6 +871,15 @@ record how to obtain it.
    sync: its freshness is its sync mark, and until that mark postdates
    the change under test it cannot be checked yet — say so, never
    classify it (weekly-review.md, "Staged-work reconciliation gate").
+   Freshness picks the copy to read from, not where a write lands: record
+   per copy who owns a write to it — locally owned (the patch persists),
+   upstream-managed (a pull, plugin update or sync manifest reverts it) or
+   read-only — from the artefact's own declaration and the machinery
+   beside it (a `.git/` with a remote, a plugin cache path, a manifest
+   listing the skill), and before delivering name each copy the write will
+   not reach, the version skew that leaves and the invocation name that
+   reaches it; two byte-identical copies leave freshness nothing to say,
+   which is exactly when this decides which version runs.
    During multi-pass work in interactive sessions, snapshot the staged
    copy before each pass (weekly-review.md, Delivery — an unversioned
    staging tree keeps no other baseline) and re-verify the baseline
@@ -867,7 +916,16 @@ record how to obtain it.
    install succeeds, the skill loads, and the missing pieces surface only
    when a reference load or script call fails mid-task), and a convention
    that switches on file count leaves that boundary to be re-derived
-   every time. **Pre-delivery gate — checked at the moment of delivery,
+   every time. **The skill-card route** is the one exception: where the
+   harness's own instructions forbid handing over a package and name its
+   skill-save control (the card) as the install route, stage the full copy
+   and its manifest entry first, run the gate below on it, present that
+   exact staged text through the card, and record the card as the install
+   artefact; the user's approval on the card is the sign-off. It carries
+   one-file skills only, because a card that saves one file truncates a
+   multi-file skill: for one of those, say the card cannot carry it and
+   leave the install to the user from the staged directory, outside the
+   session. **Pre-delivery gate — checked at the moment of delivery,
    not just at drafting time.** The item list is the gate in
    `weekly-review.md`, "Delivering updated skills"; what follows is the
    authoring detail for the items numbered the same there: (1) every UNQUALIFIED
@@ -897,8 +955,8 @@ record how to obtain it.
    written `$ 2`, and a command that needs `$1` belongs in a script or a
    reference file; a warning, not a failure, because a placeholder can be
    intended; (2) the delivery artefact
-   is the `.skill` bundle — bare file links fail this gate even when all
-   files are staged; (3) frontmatter constraints — measure the description
+   is the `.skill` bundle, or the card on the skill-card route — bare file
+   links fail this gate even when all files are staged; (3) frontmatter constraints — measure the description
    (the FOLDED value, not the raw YAML block) and fail the delivery above
    1024 characters, with a soft warning above ~900 so a near-boundary
    description gets tightened before it becomes someone else's install
@@ -913,7 +971,7 @@ record how to obtain it.
    an unquoted `: ` inside the value turns the rest of the line into a
    nested key and the whole block stops parsing, and an unquoted ` #` is
    worse: YAML starts a comment there, the block still parses, and the
-   value silently ends at the space (`see #146` and `{Author, 2021 #123}`
+   value silently ends at the space (`see #N` and `{Author, 2021 #N}`
    are cut; `page#section` is not, because the comment needs the space). The
    validator reporting "`name` missing" on a frontmatter that visibly has
    a `name:` line is the signature of an unparseable block, not of a
@@ -1023,6 +1081,25 @@ and never by asking a subagent; and when the question is what a *future*
 session will receive, only a genuinely new session answers it — the
 installing session structurally cannot.
 
+**A genuinely new session from inside this one is a headless CLI run per
+prompt.** Where the harness has a command-line mode, run each eval prompt
+as its own headless session, restricted to read-only tools, in plan mode,
+with no MCP servers and the prompt on stdin (a non-ASCII prompt passed as
+an argument can be garbled by a Windows shell); check the flags against
+the CLI's `--help` of your version first:
+
+```bash
+claude -p --output-format stream-json --verbose --permission-mode plan --allowedTools Skill Read Glob Grep --disallowedTools Bash Edit Write --strict-mcp-config --no-session-persistence < prompt.txt
+```
+
+Assert on the
+`Skill` tool calls in the stream (`tool_use` names and inputs), never on
+the prose answer; read the plan for the behavioural case's expected
+steps; state the cost per run and cap it with the CLI's turn limit where
+it has one. It tests routing and the plan, not the execution of external
+steps, and says so in the record. An eval runner, where the skill has
+one, does the same with isolation and grading built in.
+
 ## Declaring a block's scope mechanically
 
 A section of an instructions file, a skill, or a shared config often applies
@@ -1127,7 +1204,12 @@ untouched original. A checker that fails calibration is a false alarm
 today and a silent pass tomorrow. Additionally, inventory the original's enforcement
 mechanisms (checkpoints, assertions, invariants, mandatory-write rules,
 defaults) as an explicit checklist — compression preferentially destroys
-enforcement machinery because it reads as redundancy — and sweep any "pure
+enforcement machinery because it reads as redundancy — and write beside
+each item where it now lives: inline, pointer plus reference, or lost. A
+coverage check proves no sentence was lost, not where it sits, so in a
+split every never/always or security rule the reference holds keeps a
+one-line statement beside the pointer to it: an agent acting on the core
+alone never meets a rule behind a pointer that names only the topic. Sweep any "pure
 restructuring" change for net-new behaviour, which hides well in a large
 rewording diff.
 
@@ -1196,6 +1278,16 @@ zero-line change hides among them. An untraced null is unreported, not a null.
 
 ## New skills
 
+**Name the install route before proposing a structure.** Say how the skill
+will reach the installed set (a bundle the user installs, or the harness's
+skill card) and what that route can carry: an outline of four files agreed
+for a route that saves one is a structure folded after the fact. A skill
+written for publication takes the same route first: it is staged as a
+`-pub` copy (`skill-updates/<date>-pub/<skill>/`, with its `.skill` bundle
+and manifest entry), installed like any staged skill, and handed to the
+publishing pass from there; nothing is pushed from the draft directory,
+since a push from it publishes a tree the installed set never ran.
+
 **Building next to siblings: separate the inherited steps from the
 necessary ones.** A new member of a family inherits its siblings' shape,
 and consistency with the family is a legitimate design value — which is
@@ -1231,8 +1323,9 @@ a provenance note; install only the skill asked for. Running an
 "equivalent" command tests your reading of it, not the text the next
 session runs. And before authoring any skill from scratch, look
 for an uninstalled draft under
-`[workspace folder]/skill-updates/*/<skill-name>/` (`find`, as in
-weekly-review.md Step 5): a staged copy that never went live has no live
+`[workspace folder]/skill-updates/` at any depth
+(`find "[workspace folder]/skill-updates" -name "<skill-name>" -type d -prune`,
+as in weekly-review.md Step 5): a staged copy that never went live has no live
 file to diff against, so nothing else in the procedure surfaces it, and a
 from-scratch draft beside it drops whatever it carried. Where the
 skill-creator is used (editing rule 7), pass the observation(s) as its
@@ -1288,7 +1381,12 @@ one store and is pointed to, never copied (starter principle 29). Where a
 skill cannot be edited, the review's companion route applies
 (`weekly-review.md`, Step 2). The failure shape: a domain split across
 skills that are not siblings is reached by no sibling read, so each copy
-drifts and every load pays for all of them.
+drifts and every load pays for all of them. Where the repository or
+workspace the skill will live in cannot be read from this session, neither
+this grep nor the sibling read is waived: before drafting, ask the user,
+or a session that can reach it, for a listing of the skills, templates and
+instruction-file authorities already there, one line each, and draft only
+what none of them owns; a caveat in the deliverable is not the read.
 
 **When the extraction does happen, work brief-first.** Write the split
 rule once, before any file is touched — the test that decides where a
@@ -1331,6 +1429,22 @@ caught only by a test built to break it.
 
 ## Runtime prerequisites — declare what the skill needs to be able to run
 
+Session Start step 6 resolves every logged target: a deleted skill
+accumulates observations unnoticed; a dead one more so.
+
+**A target resolves where the loader finds its `SKILL.md`.** The probe
+reads the artefact the loader reads: `<skills root>/<name>/SKILL.md`. A
+directory listing answers a neighbouring question, and a folder of scripts,
+or a tool's output folder dropped into the skills root, passes it while no
+loader ever loads it. Plugin-provided and host-provided skills live outside
+the user skills root, so search their install paths before calling a target
+unresolved. A host skill found there is read-only: route the change, never
+edit it. The near-agreement of the two probes is what keeps the error
+alive: a name admitted once sits in every later list of validated names
+and is not checked again. For example, a `skill:` value naming a folder
+that holds only two helper scripts fails the check, however many entries
+already name it.
+
 A skill that drives something outside itself — a CLI binary, a daemon, an
 API key, a container runtime — is only as installed as the thing it
 drives: the listing says the files are there, not that they can run. The
@@ -1346,8 +1460,14 @@ left optional, a family drifts.
 prerequisites as *checkable facts*, so that something other than a human reader
 can evaluate them, in ONE string under `metadata` — the Agent Skills spec types
 `metadata` as string→string, and a top-level key of our own fails its validators
-as an unexpected key (the validator reads `core_max_lines` in either place for
-that reason, and notes the key nested anywhere else as not read):
+as an unexpected key. The validator checks the same set: any other top-level
+key fails, except a few older ones still carried by published skills
+(`version`, `core_max_lines`, `origin`, `maintainer`, `author`), which warn
+naming `metadata:` until each skill's next release moves them; it reads
+`core_max_lines` in either place, and notes the key nested anywhere else as not read.
+A skill's version is `metadata.version`, quoted (this skill carries it there);
+the scripts that read a version take it from there first and accept a
+top-level `version:` on another skill or an older install:
 
 ```yaml
 metadata:
@@ -1389,6 +1509,24 @@ methodology and the client configuration wrapped around it have very
 different shelf lives; retiring them together discards the durable half
 at the moment its cost is already sunk, and the loss is invisible because
 nothing errors.
+
+**Then sweep what still routes to it: a retirement is complete when the
+name resolves nowhere.** Before planning any repoint, search for the
+skill's name recursively across every skills root and command directory,
+`evals/` and `references/` included — a sweep of top-level files reports a
+clean result it has not earned — and plan the repoints from its hits, never
+from the ones expected. Sweep separately what fires on the skill's
+artefacts: hooks, scheduled jobs, wrapper scripts, and any matcher keyed on
+a state file the skill wrote (disarming that matcher usually means removing
+the state files, after a backup). Retire the directory by moving it out of
+every discovery path, never by renaming it in place: a loader that keys on
+the frontmatter `name:`, or a census that lists every directory, still
+finds the renamed copy. The same check runs at install: every skill name in
+a newly installed third-party skill's "not for / use instead" sentences is
+resolved against the installed set, since a route to an absent skill sends
+work nowhere. Example: a neighbour's `evals/negative.md` still routing
+"summarise a contract" to a retired `contract-digest` is found by
+`grep -rl contract-digest <skills root>`, never by a glob over `*/SKILL.md`.
 
 ## Principle Propagation
 
@@ -1452,7 +1590,11 @@ With the sidecar present, `validate-skill-bundle.py` fails when:
   that added the lines, in words a reader without the repository
   understands — the file ships inside the skill — never an issue, PR or
   observation number, and never process history: when and why in detail
-  belong in the commit message. The threshold comes from the measured distribution
+  belong in the commit message. Nor where the lines came from — no
+  "found", "reported", "a review", "later illustrated": the reason
+  states what the file now contains. In a published skill it is
+  public text, read under the same confidentiality and dated-claim
+  rules as the content beside it. The threshold comes from the measured distribution
   over one library at last measurement, not from intuition: one to eight
   triggers almost everywhere, three files above eight, and the two files
   just under the earlier threshold of 12 were the ones readers described
@@ -1460,18 +1602,37 @@ With the sidecar present, `validate-skill-bundle.py` fails when:
   agrees are overloaded is set too high;
 - a ceiling sits more than 3 lines above its file: lower it in the commit
   that trimmed;
+- a file declares more than 8 load triggers, or passes the skill's
+  `split_lines:` target with more than one, and no split is pending: split
+  it (the split rule, below);
 - a file has no ceiling line or no `Load triggers:` line.
+
+**The split rule: more than 8 load triggers, or past the split line target.**
+Either one splits a reference file by episode, not only a ceiling breach,
+since ceilings get raised round after round and a raise stops nothing. The
+line target is the skill's own number, `split_lines: <N>` in the sidecar,
+never a constant in the shared validator; `split_lines: to set` declares the
+rule before its value is chosen, and only the trigger half then applies. The
+shape is fixed: the file becomes a short index (its `Load triggers:` line, a
+contents list, one pointer per episode file naming its trigger) plus one
+file per episode beside it, `references/<file-stem>-<episode>.md`, each with
+its own ceiling line and `Load triggers:` line. A single-episode file past
+the target has nothing to split along: the validator notes it, and the
+remedy stays trim or a reasoned raise. For example, a 1,400-line file
+declaring four triggers in a skill with `split_lines: 1000` becomes an index
+of about 30 lines and four episode files, and the core's pointers move to
+the index.
 
 A file above the threshold whose split is decided but not yet made carries
 `split_pending: <file.md> [<why>]` in the sidecar: the validator then prints the
 split remedies as notes and applies the trim-or-raise remedy until the split
 lands, so a decided restructure does not block the round before it. The line is
 read bare or behind `# `, so a round can write it while the installed validator
-still predates the marker. In this skill's own bundle, `environments.md` (12
-triggers) is the next split candidate, pending a later round.
+still predates the marker; `split_lines:` is read the same way. This
+skill's sidecar sets `split_lines: 1000` and states 500 as the aim, a figure
+and not a gate; the target steps down toward it once the first splits land.
 
-Size alone never forces a split, so a single-episode file is still never
-split to meet a size rule. Without the sidecar nothing is gated, which is
+Size alone never splits a single-episode file. Without the sidecar nothing is gated, which is
 why it has a plain name: an install route that drops dotfiles would switch
 the gate off without a word. Change a file's `Load triggers:` line in the
 same edit as any core pointer into it.
