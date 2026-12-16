@@ -4,9 +4,9 @@
 
 **Why "One Skill to Rule Them All"?** The slogan doesn't claim this is the best skill. It couldn't be: a meta-skill is useless without the skills it watches over. It describes what Task Observer does: keep an eye on how all your other skills are working and suggest improvements. You decide which changes are installed.
 
-This meta-skill has **logged over 2,400 observations across my 86 skills**, most of which were turned into skill improvements. The majority of my 86 skills were themselves created based on observations by the meta-skill.
+This meta-skill has **logged over 2,700 observations across my 91 skills**, most of which were turned into skill improvements. The majority of my 91 skills were themselves created based on observations by the meta-skill.
 
-The current version of task-observer also includes improvements from over 100 contributors, each credited as an author or co-author in the commit history, and over 360 issues and pull requests have been closed. Without these contributions, the project wouldn't be half as good as it is today.
+The current version of task-observer also includes improvements from over 100 contributors, each credited as an author or co-author in the commit history, and over 440 issues and pull requests have been closed. Without these contributions, the project wouldn't be half as good as it is today.
 
 **Want to support the project? It's not about money — read [how you can help](SUPPORT.md).**
 
@@ -15,7 +15,7 @@ This meta-skill is a practical application of the [Augmented Expertise](https://
 ## Quick install
 
 1. **Install it, by either route:**
-   - **From a terminal (Vercel's skills CLI, needs Node.js):** `npx skills@1.8.1 add rebelytics/one-skill-to-rule-them-all --skill task-observer` — add `-g` to install it for all your projects. This is the most-used route: the skills.sh listing reports over 19,000 installs.
+   - **From a terminal (Vercel's skills CLI, needs Node.js):** `npx skills@1.8.1 add rebelytics/one-skill-to-rule-them-all --skill task-observer` — add `-g` to install it for all your projects. This is the most-used route: the skills.sh listing reports over 23,000 installs.
    - **In the Claude apps (web, desktop, mobile, Cowork):** upload the `.skill` bundle from the latest release via Settings → Customize.
 2. **Activate it, whichever route you used.** In Claude Code, start with the session-start hook in `references/environments.md` ("A session-start hook"): it injects the activation into every session, and it is the only layer the harness enforces. Then, in Claude Code as everywhere else, paste the activation block from the same file into your CLAUDE.md (or your platform's equivalent): 31 lines, plus up to five optional configuration lines beside it. Check that it runs (see "Check that it actually runs" below). Installing alone is not enough, because description matching under-triggers.
 
@@ -76,7 +76,7 @@ One honest boundary: the formal observation log and review cycle pay off most as
 
 ## Installation
 
-The skill is a small bundle: `SKILL.md`, the files in `references/` that are loaded on demand (this keeps the always-loaded part lean), and ten helper scripts in `scripts/`. Installing only SKILL.md works, but runs degraded and isn't recommended — the skill will tell you which files are missing.
+The skill is a small bundle: `SKILL.md`, the files in `references/` that are loaded on demand (this keeps the always-loaded part lean), and twelve helper scripts in `scripts/`. Installing only SKILL.md works, but runs degraded and isn't recommended — the skill will tell you which files are missing.
 
 **Get the files:** download the `.skill` bundle attached to the latest release, or download the repo as a ZIP (Code → Download ZIP) / clone it and copy the `skills/task-observer/` folder, which holds `SKILL.md`, `references/` and `scripts/`. In this repository the skill lives in `skills/task-observer/`, and paths such as `references/environments.md` are relative to that folder.
 
@@ -84,7 +84,7 @@ The skill is a small bundle: `SKILL.md`, the files in `references/` that are loa
 
 **Claude Code:** place the folder at `.claude/skills/task-observer/` (project-level) or in your user-level skills directory, preserving the `references/` and `scripts/` subfolders.
 
-**Claude Code plugin:** run `/plugin marketplace add rebelytics/one-skill-to-rule-them-all`, then `/plugin install task-observer@one-skill-to-rule-them-all`. The plugin installs the whole `skills/task-observer/` folder; run `/reload-plugins` or restart Claude Code afterwards.
+**Claude Code plugin:** run `/plugin marketplace add rebelytics/one-skill-to-rule-them-all`, then `/plugin install task-observer@one-skill-to-rule-them-all`. The plugin installs the whole `skills/task-observer/` folder; run `/reload-plugins` or restart Claude Code afterwards. The plugin installs the skill only, with no session-start hook and no activation block, so activate it as in step 2 of Quick install.
 
 **Other systems:** keep the folder structure intact wherever your platform expects skills, and let your AI guide you (see "How it works" above).
 
@@ -110,6 +110,14 @@ The skill is a small bundle: `SKILL.md`, the files in `references/` that are loa
 - **Keep the observation folder writable only by you.** It is input to an agent that can run commands, so anyone who can write to it is trusted. A command quoted in an observation is shown to you and runs only with your approval, never in an unattended run.
 - **The optional flush plugin** reads local files only.
 
+## What it costs per session
+
+- **Every session:** the core `SKILL.md`, 600 lines, about 40 KB (roughly 10,000 tokens, estimated at four characters per token), plus the activation block in your instructions file and the session-start scan's output, about 5 KB at 84 open observations; the scan grows with your open backlog, not with your archive.
+- **Only when needed:** the files in `references/`, each loaded when its episode fires. The largest, the review procedure, is read only when a review runs.
+- **Never in a session:** this README, `evals/` and the repository's workflow files.
+
+If the per-session cost matters for your plan, keep the open backlog small by running the reviews: resolved observations move to the archive, which no session start reads.
+
 ## Compatibility
 
 **Tested and designed for:**
@@ -126,6 +134,7 @@ The skill is a small bundle: `SKILL.md`, the files in `references/` that are loa
 **Versions for other environments created by users:**
 - Codex version by AllstarGER: [https://github.com/AllstarGER/one-skill-to-rule-them-all](https://github.com/AllstarGER/one-skill-to-rule-them-all) (based on an older version of task-observer)
 - OpenCode version by tmogeid: [https://github.com/tmogeid/skill-prompt-evolution](https://github.com/tmogeid/skill-prompt-evolution) (based on an older version of task-observer, combined with [hqhq1025's Skill Optimizer](https://github.com/hqhq1025/skill-optimizer), with Spanish-first pattern detection)
+- Team and plugin version by sideshowroberto: [https://github.com/sideshowroberto/vfx-agent-toolkit](https://github.com/sideshowroberto/vfx-agent-toolkit) (a plugin for VFX pipelines: contributors log observations, an owner runs the review and approves the staged edits)
 - Please get in touch if you've open-sourced an adaptation of the meta-skill for another system or environment. I'm happy to include it here.
 
 **Potentially compatible with caveats:**
@@ -191,6 +200,8 @@ task-observer is indexed in these community lists and skill directories:
 - [hotskills.dev](https://hotskills.dev/skill/rebelytics-one-skill-to-rule-them-all/)
 - [ToolPassed](https://toolpassed.com/skills/one-skill-to-rule-them-all/)
 - [QAI](https://qai.io/skills/rebelytics/one-skill-to-rule-them-all/task-observer)
+- [vibecode.kr](https://vibecode.kr/skills/task-observer-one-skill-to-rule-them-all)
+- [What the tech — Claude skills directory](https://whathetech.net/claude-skills/task-observer-by-rebelytics)
 
 ## Recommended by
 
@@ -225,6 +236,7 @@ I would like to thank the following creators, platforms, publications, companies
 - Hudson Brendon: [https://gist.github.com/hudsonbrendon/818e84cd81bcc215a3ad00286b04af82](https://gist.github.com/hudsonbrendon/818e84cd81bcc215a3ad00286b04af82)
 - IA IRL: [https://www.tiktok.com/@ia_irl/video/7665714151305547030](https://www.tiktok.com/@ia_irl/video/7665714151305547030)
 - Ozzibig.ai: [https://www.tiktok.com/@ozzibig/video/7662484018075634976](https://www.tiktok.com/@ozzibig/video/7662484018075634976)
+- Mohamed El Adly: [https://mohamedeladly.com/blog/claude-code-free-plugins](https://mohamedeladly.com/blog/claude-code-free-plugins)
 - Danielgpt2: [https://www.tiktok.com/@danielgpt2/photo/7663796072724172054](https://www.tiktok.com/@danielgpt2/photo/7663796072724172054)
 - Doit.systemIA: [https://www.youtube.com/shorts/535GKrg1E08](https://www.youtube.com/shorts/535GKrg1E08)
 - Erfan Yousefi: [https://codenight.ir/articles/claude-code-plugins](https://codenight.ir/articles/claude-code-plugins)
@@ -257,6 +269,9 @@ I would like to thank the following creators, platforms, publications, companies
 - 飞熊 (East196): [https://east196.cn/index.php/2026/10/29/task-observer-调研-3-6k-星的-万技能之母-一个观察-84-个技能的自进/](https://east196.cn/index.php/2026/10/29/task-observer-%e8%b0%83%e7%a0%94-3-6k-%e6%98%9f%e7%9a%84-%e4%b8%87%e6%8a%80%e8%83%bd%e4%b9%8b%e6%af%8d-%e4%b8%80%e4%b8%aa%e8%a7%82%e5%af%9f-84-%e4%b8%aa%e6%8a%80%e8%83%bd%e7%9a%84%e8%87%aa%e8%bf%9b/)
 - AI Parabellum: [https://aiparabellum.com/tools-that-write-claude-code-skills-compared/](https://aiparabellum.com/tools-that-write-claude-code-skills-compared/)
 - Philo (AI Post Hub): [https://aiposthub.com/claude-skills-five-check-before-install-claude-mem-skills-sh-audit/](https://aiposthub.com/claude-skills-five-check-before-install-claude-mem-skills-sh-audit/)
+- João Guirunas: [https://joaoguirunas.com/open-source/skills/5-plugins-claude-code-tokens](https://joaoguirunas.com/open-source/skills/5-plugins-claude-code-tokens)
+- Digital Zoom Studio: [https://digitalzoomstudio.net/2026/11/5-upgrades-for-claude-what-each-one-does-what-it-costs-and-the-one-to-use-with-care/](https://digitalzoomstudio.net/2026/11/5-upgrades-for-claude-what-each-one-does-what-it-costs-and-the-one-to-use-with-care/)
+- Vadim Vision: [https://vadimvision.fr/ressources/5-skills-claude/](https://vadimvision.fr/ressources/5-skills-claude/)
 
 If I forgot to list your recommendation here, please let me know or submit it via a PR in the same format as the others.
 
