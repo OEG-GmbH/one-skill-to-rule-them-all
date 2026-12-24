@@ -4,7 +4,7 @@
 
 **Why "One Skill to Rule Them All"?** The slogan doesn't claim this is the best skill. It couldn't be: a meta-skill is useless without the skills it watches over. It describes what Task Observer does: keep an eye on how all your other skills are working and suggest improvements. You decide which changes are installed.
 
-This meta-skill has **logged over 2,700 observations across my 91 skills**, most of which were turned into skill improvements. The majority of my 91 skills were themselves created based on observations by the meta-skill.
+This meta-skill has **logged over 2,800 observations across my 91 skills**, most of which were turned into skill improvements. The majority of my 91 skills were themselves created based on observations by the meta-skill.
 
 The current version of task-observer also includes improvements from over 100 contributors, each credited as an author or co-author in the commit history, and over 440 issues and pull requests have been closed. Without these contributions, the project wouldn't be half as good as it is today.
 
@@ -15,7 +15,7 @@ This meta-skill is a practical application of the [Augmented Expertise](https://
 ## Quick install
 
 1. **Install it, by either route:**
-   - **From a terminal (Vercel's skills CLI, needs Node.js):** `npx skills@1.8.1 add rebelytics/one-skill-to-rule-them-all --skill task-observer` — add `-g` to install it for all your projects. This is the most-used route: the skills.sh listing reports over 23,000 installs.
+   - **From a terminal (Vercel's skills CLI, needs Node.js):** `npx skills@1.8.1 add rebelytics/one-skill-to-rule-them-all --skill task-observer` — add `-g` to install it for all your projects. This is the most-used route: the skills.sh listing reports over 24,000 installs.
    - **In the Claude apps (web, desktop, mobile, Cowork):** upload the `.skill` bundle from the latest release via Settings → Customize.
 2. **Activate it, whichever route you used.** In Claude Code, start with the session-start hook in `references/environments.md` ("A session-start hook"): it injects the activation into every session, and it is the only layer the harness enforces. Then, in Claude Code as everywhere else, paste the activation block from the same file into your CLAUDE.md (or your platform's equivalent): 31 lines, plus up to five optional configuration lines beside it. Check that it runs (see "Check that it actually runs" below). Installing alone is not enough, because description matching under-triggers.
 
@@ -203,6 +203,7 @@ task-observer is indexed in these community lists and skill directories:
 - [vibecode.kr](https://vibecode.kr/skills/task-observer-one-skill-to-rule-them-all)
 - [What the tech — Claude skills directory](https://whathetech.net/claude-skills/task-observer-by-rebelytics)
 - [SkillNest](https://skillnest.dev/skills/one-skill-to-rule-them-all/)
+- [360 Secure SkillHub](https://skillhub.360.com/skills/rebelytics/one-skill-to-rule-them-all/task-observer)
 
 ## Recommended by
 
@@ -273,6 +274,7 @@ I would like to thank the following creators, platforms, publications, companies
 - João Guirunas: [https://joaoguirunas.com/open-source/skills/5-plugins-claude-code-tokens](https://joaoguirunas.com/open-source/skills/5-plugins-claude-code-tokens)
 - Digital Zoom Studio: [https://digitalzoomstudio.net/2026/11/5-upgrades-for-claude-what-each-one-does-what-it-costs-and-the-one-to-use-with-care/](https://digitalzoomstudio.net/2026/11/5-upgrades-for-claude-what-each-one-does-what-it-costs-and-the-one-to-use-with-care/)
 - Vadim Vision: [https://vadimvision.fr/ressources/5-skills-claude/](https://vadimvision.fr/ressources/5-skills-claude/)
+- Trail: [https://trailhq.com/blog/best-claude-skills](https://trailhq.com/blog/best-claude-skills)
 
 If I forgot to list your recommendation here, please let me know or submit it via a PR in the same format as the others.
 
